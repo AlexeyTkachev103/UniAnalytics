@@ -1,6 +1,6 @@
 # UniAnalytics
 
-UniAnalytics is a private university analytics dashboard for students, employees, and payroll. A separate Flask **Manager** handles uploads, 1C connections, imports, Airflow users, and database credentials. Airflow imports the data into PostgreSQL; the dashboard starts empty. There is no demo mode.
+UniAnalytics is a private university analytics dashboard for students, employees, and payroll. A separate Flask Manager handles uploads, 1C connections, imports, Airflow users, and database credentials. Airflow imports the data into PostgreSQL; the dashboard starts empty.
 
 - [Start and sign in](#1-start-and-sign-in)
 - [Import private data](#2-import-private-data)
