@@ -1,0 +1,11 @@
+{% macro switch_language(language, languages, label, page) -%}
+<nav class="language-toggle" aria-label="{{ label }}">
+  {% for code, name in languages.items() %}
+    {% if code == language %}
+      <span lang="{{ code }}" aria-current="true">{{ name }}</span>
+    {% else %}
+      <a lang="{{ code }}" hreflang="{{ code }}" href="/language/{{ code }}?page={{ page }}">{{ name }}</a>
+    {% endif %}
+  {% endfor %}
+</nav>
+{%- endmacro %}

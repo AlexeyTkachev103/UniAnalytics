@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="{{ language }}">
+{% from 'language_toggle.html' import switch_language %}
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ t('Dashboard') }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/manager.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <script src="{{ url_for('plotly_script') }}"></script>
+</head>
+
+<body>
+    <a class="skip-link" href="#students">{{ t('Skip to content') }}</a>
+    <header class="topbar">
+        <div class="shell masthead">
+            <div>
+                <p class="eyebrow">UniAnalytics</p>
+                <h1>{{ t('Dashboard') }}</h1>
+            </div>
+            <div class="actions header-actions">
+                <a class="button secondary" href="/manager/">{{ t('Open Manager') }}</a>
+                {{ switch_language(language, languages, t('Language'), 'dashboard') }}
+            </div>
+        </div>
+    </header>
+    <div class="shell workspace dashboard-workspace">
+        <nav class="section-nav" aria-label="{{ t('Dashboard sections') }}">
+            <ul>
+                <li><a href="#students">{{ t('Students') }}</a></li>
+                <li><a href="#employees">{{ t('Employees') }}</a></li>
+            </ul>
+        </nav>
+        <main class="stack">
+            <section class="panel stack" id="students" tabindex="-1" aria-labelledby="students-title">
+                <h2 id="students-title">{{ t('Student statistics') }}</h2>
+                <div class="stats-grid">
+                    <div class="stats-card">
+                        <h3>{{ t('Overview') }}</h3>
+                        <p>{{ t('Total students') }}: {{ student_stats.total_students }}</p>
+                        <p>{{ t('Average study duration') }}: {{ years(student_stats.avg_study_duration) }}</p>
+                        <p>{{ t('Foreign students') }}: {{ student_stats.foreign_students_count }} ({{
+                            "%.1f"|format(student_stats.foreign_students_percent) }}%)</p>
+                    </div>
+
+                    <div class="stats-card">
+                        <h3>{{ t('By gender') }}</h3>
+                        <ul>
+                            {% for gender, count in student_stats.by_gender.items() %}
+                            <li>{{ gender }}: {{ count }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+
+                    <div class="stats-card">
+                        <h3>{{ t('By study format') }}</h3>
+                        <ul>
+                            {% for form, count in student_stats.by_education_form.items() %}
+                            <li>{{ form }}: {{ count }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="charts-grid">
+                    <div id="courseChart" class="chart"></div>
+                    <div id="specChart" class="chart"></div>
+                    <div id="educationFormChart" class="chart"></div>
+                </div>
+            </section>
+
+            <section class="panel stack" id="employees" aria-labelledby="employees-title">
+                <h2 id="employees-title">{{ t('Employee statistics') }}</h2>
+                <div class="stats-grid">
+                    <div class="stats-card">
+                        <h3>{{ t('Overview') }}</h3>
+                        <p>{{ t('Total employees') }}: {{ employee_stats.total_employees }}</p>
+                        <p>{{ t('Average age') }}: {{ years(employee_stats.avg_age) }}</p>
+                        <p>{{ t('Employees with an academic degree') }}: {{ employee_stats.scientific_degrees_count }}</p>
+                    </div>
+
+                    <div class="stats-card">
+                        <h3>{{ t('Payroll statistics') }}</h3>
+                        <p>{{ t('Average salary') }}: {{ "{:,.0f} ₽".format(employee_stats.avg_salary) if
+                            employee_stats.avg_salary is not none else '—' }}</p>
+                        <p>{{ t('Median salary') }}: {{ "{:,.0f} ₽".format(employee_stats.median_salary) if
+                            employee_stats.median_salary is not none else '—' }}</p>
+                        <p>{{ t('Average bonus rate') }}: {{ "%.1f%%"|format(employee_stats.avg_bonus_percent) if
+                            employee_stats.avg_bonus_percent is not none else '—' }}</p>
+                    </div>
+
+                    <div class="stats-card">
+                        <h3>{{ t('Top 5 highest-paid positions') }}</h3>
+                        <ul>
+                            {% for position, salary in employee_stats.top_paid_positions.items() %}
+                            <li>{{ position }}: {{ "{:,.0f}".format(salary) }} ₽</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="charts-grid">
+                    <div id="salaryChart" class="chart"></div>
+                    <div id="ageChart" class="chart"></div>
+                    <div id="salaryStructureChart" class="chart"></div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        const courseChart = {{ student_stats.course_chart | tojson }};
+        const specChart = {{ student_stats.spec_chart | tojson }};
+        const educationFormChart = {{ student_stats.education_form_chart | tojson }};
+        const salaryChart = {{ employee_stats.salary_chart | tojson }};
+        const ageChart = {{ employee_stats.age_chart | tojson }};
+        const salaryStructureChart = {{ employee_stats.salary_structure_chart | tojson }};
+
+        function draw(id, { data, layout }) {
+            const panel = document.getElementById(id);
+            const heading = document.createElement('h3');
+            heading.textContent = layout.title?.text || '';
+            const plot = document.createElement('div');
+            plot.className = 'plot';
+            panel.append(heading, plot);
+            const { title, ...settings } = layout;
+            if (!data.some(trace => {
+                const values = trace.values ?? trace.y ?? trace.labels;
+                return values?.length || values?.bdata?.length;
+            })) {
+                plot.textContent = {{ t('No data') | tojson }};
+                plot.classList.add('muted', 'chart-empty');
+                return;
+            }
+            const narrow = panel.clientWidth < 480;
+            const pie = data.some(trace => trace.type === 'pie');
+            Plotly.newPlot(plot, data, {
+                ...settings, autosize: true, paper_bgcolor: 'transparent', plot_bgcolor: 'transparent',
+                font: { family: 'system-ui, sans-serif', color: '#162b43', size: narrow ? 11 : 12 },
+                margin: { l: pie ? 4 : 40, r: 12, t: 12, b: 28 },
+                legend: { orientation: 'h' },
+                ...(pie ? {} : { xaxis: { ...settings.xaxis, automargin: true }, yaxis: { ...settings.yaxis, automargin: true } }),
+            }, { responsive: true, displayModeBar: false });
+        }
+        for (const [id, chart] of Object.entries({ courseChart, specChart, educationFormChart, salaryChart, ageChart, salaryStructureChart })) {
+            draw(id, chart);
+        }
+    </script>
+</body>
+
+</html>

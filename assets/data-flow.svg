@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="328" viewBox="0 0 920 328" role="img" aria-labelledby="title description">
+  <title id="title">UniAnalytics data flow</title>
+  <desc id="description">The master password unlocks access to the manager and dashboard. Airflow exports 1C OData records as JSON. The loader merges those exports with manual CSVs, writes to PostgreSQL, and the dashboard reads the analytics tables.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#49627c"/>
+    </marker>
+  </defs>
+
+  <!-- Owner access -->
+  <rect x="1" y="1" width="918" height="113" rx="14" fill="#eef6ff" stroke="#bfd4eb"/>
+  <g fill="#fff" stroke="#7ca9d2">
+    <rect x="30" y="49" width="166" height="48" rx="9"/>
+    <rect x="704" y="49" width="185" height="48" rx="9"/>
+  </g>
+  <path d="M196 73 H695" fill="none" stroke="#49627c" stroke-width="2" marker-end="url(#arrow)"/>
+
+  <!-- Import -->
+  <rect x="1" y="126" width="918" height="201" rx="14" fill="#f4f7fb" stroke="#c7d3df"/>
+  <g fill="#fff" stroke="#9bacbe">
+    <rect x="30" y="173" width="153" height="54" rx="9"/>
+    <rect x="30" y="252" width="153" height="54" rx="9"/>
+    <rect x="217" y="173" width="144" height="54" rx="9"/>
+    <rect x="420" y="213" width="143" height="54" rx="9"/>
+    <rect x="595" y="213" width="127" height="54" rx="9"/>
+    <rect x="754" y="213" width="135" height="54" rx="9"/>
+  </g>
+  <g fill="none" stroke="#49627c" stroke-width="2" stroke-linejoin="round">
+    <path d="M183 200 H208" marker-end="url(#arrow)"/>
+    <path d="M361 200 H382 Q391 200 391 209 V231 Q391 240 400 240"/>
+    <path d="M183 279 H382 Q391 279 391 270 V249 Q391 240 400 240 H411" marker-end="url(#arrow)"/>
+    <path d="M563 240 H586" marker-end="url(#arrow)"/>
+    <path d="M722 240 H745" marker-end="url(#arrow)"/>
+  </g>
+
+  <g font-family="system-ui, sans-serif" fill="#172c43">
+    <g font-size="17" font-weight="700">
+      <text x="30" y="32">Owner access</text>
+      <text x="30" y="157">Data import</text>
+    </g>
+    <g text-anchor="middle" font-size="15" font-weight="600">
+      <text x="113" y="78">Owner sign-in</text>
+      <text x="796.5" y="78">Manager and dashboard</text>
+      <text x="106.5" y="196">1C OData</text>
+      <text x="106.5" y="275">Manual CSVs</text>
+      <text x="289" y="196">Airflow extract</text>
+      <text x="491.5" y="236">Airflow loader</text>
+      <text x="658.5" y="236">PostgreSQL</text>
+      <text x="821.5" y="236">Dashboard</text>
+    </g>
+    <g text-anchor="middle" font-size="13" fill="#415970">
+      <text x="450" y="60">Master password</text>
+      <text x="106.5" y="214">Optional source</text>
+      <text x="106.5" y="293">UTF-8 files</text>
+      <text x="289" y="214">Writes JSON exports</text>
+      <text x="491.5" y="254">Merges by UUID</text>
+      <text x="658.5" y="254">Analytics tables</text>
+      <text x="821.5" y="254">Flask and Plotly</text>
+    </g>
+  </g>
+</svg>

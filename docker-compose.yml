@@ -1,0 +1,162 @@
+# Managed by ./start.sh. No plaintext .env secrets and no public backend ports.
+x-airflow: &airflow
+  image: ${UNI_PROJECT:?Run ./start.sh}-airflow
+  build: ./docker/airflow
+  user: ${UNI_UID:?Run ./start.sh}:0
+  environment:
+    PYTHONPATH: /opt/airflow/dags
+    AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'false'
+    AIRFLOW__DAG_PROCESSOR__REFRESH_INTERVAL: '10'
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-api:8080/execution/
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN_CMD: cat /run/uni-airflow/metadata-url
+    AIRFLOW__CORE__FERNET_KEY_CMD: cat /run/uni-airflow/fernet
+    AIRFLOW__API_AUTH__JWT_SECRET_CMD: cat /run/uni-airflow/jwt
+    AIRFLOW__API__SECRET_KEY_CMD: cat /run/uni-airflow/web-secret
+    DB_HOST: data-db
+    DB_USER: analytics_loader
+    DB_PASS_FILE: /run/uni-etl/database-password
+    UNI_SOURCE_FILE: /run/uni-etl/sources.json
+    UNI_DATA_DIR: /opt/airflow/private-data
+  volumes:
+    - ./dags:/opt/airflow/dags:ro
+    - airflow-logs:/opt/airflow/logs
+    - ${UNI_RUNTIME:?Run ./start.sh}/airflow:/run/uni-airflow:ro
+
+services:
+  airflow-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_DB: airflow
+      POSTGRES_PASSWORD_FILE: /run/uni-postgres/init-password
+    volumes:
+      - airflow-db:/var/lib/postgresql/data
+      - ${UNI_RUNTIME}/postgres-airflow:/run/uni-postgres:ro
+    networks: [airflow-db]
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, airflow, -d, airflow]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  data-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: analytics_admin
+      POSTGRES_DB: unianalytics
+      POSTGRES_PASSWORD_FILE: /run/uni-postgres/init-password
+    volumes:
+      - data-db:/var/lib/postgresql/data
+      - ${UNI_RUNTIME}/postgres-data:/run/uni-postgres:ro
+    networks: [data-db]
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, analytics_admin, -d, unianalytics]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  storage-init:
+    image: python:3.12-slim
+    network_mode: none
+    command: [sh, -ec, 'chown ${UNI_UID}:0 /imports && chmod 700 /imports']
+    volumes:
+      - private-data:/imports
+
+  airflow-init:
+    <<: *airflow
+    command: [bash, -ec, 'airflow db migrate && python /opt/airflow/bootstrap.py']
+    networks: [airflow-db]
+    volumes:
+      - ${UNI_RUNTIME}/airflow:/run/uni-airflow:ro
+      - ${UNI_RUNTIME}/airflow-bootstrap:/run/uni-bootstrap:ro
+
+  airflow-api:
+    <<: *airflow
+    command: [api-server, --host, 0.0.0.0, --port, '8080']
+    ports:
+      - '127.0.0.1:${UNI_AIRFLOW_PORT:-8080}:8080'
+    networks: [airflow-db, airflow-api, airflow-ui]
+    healthcheck:
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/api/v2/version', timeout=3)"]
+      interval: 3s
+      timeout: 5s
+      retries: 45
+
+  airflow-scheduler:
+    <<: *airflow
+    command: scheduler
+    networks: [airflow-db, airflow-api, data-db, etl-egress]
+    volumes:
+      - ./dags:/opt/airflow/dags:ro
+      - airflow-logs:/opt/airflow/logs
+      - type: volume
+        source: private-data
+        target: /opt/airflow/private-data
+        volume: {nocopy: true}
+      - ${UNI_RUNTIME}/airflow:/run/uni-airflow:ro
+      - ${UNI_RUNTIME}/etl:/run/uni-etl:ro
+
+  airflow-parser:
+    <<: *airflow
+    command: dag-processor
+    networks: [airflow-db]
+
+  dashboard:
+    build:
+      context: .
+      target: dashboard
+    environment:
+      DB_HOST: data-db
+      DB_USER: analytics_reader
+      DB_PASS_FILE: /run/uni-dashboard/database-password
+      DASHBOARD_TOKEN_FILE: /run/uni-dashboard/gateway-token
+    networks: [dashboard, data-db]
+    volumes:
+      - ${UNI_RUNTIME}/dashboard:/run/uni-dashboard:ro
+    healthcheck:
+      test: [CMD, python, -c, "from pathlib import Path; from urllib.request import Request, urlopen; urlopen(Request('http://127.0.0.1:5000/health', headers={'X-UniAnalytics-Gateway': Path('/run/uni-dashboard/gateway-token').read_text()}), timeout=3)"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  manager:
+    build:
+      context: .
+      target: manager
+    user: ${UNI_UID}:${UNI_GID:?Run ./start.sh}
+    environment:
+      UNI_HTTPS_HOST: ${UNI_HTTPS_HOST:-}
+      UNI_AIRFLOW_URL: ${UNI_AIRFLOW_URL:-}
+    ports:
+      - '127.0.0.1:${UNI_WEB_PORT:-5000}:8000'
+    networks: [dashboard, airflow-api, manager-egress]
+    volumes:
+      - ${UNI_PRIVATE:?Run ./start.sh}/vault:/state
+      - ${UNI_RUNTIME}/manager:/run/uni-manager:ro
+      - type: volume
+        source: private-data
+        target: /imports
+        volume: {nocopy: true}
+    healthcheck:
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 2s
+      timeout: 4s
+      retries: 30
+
+networks:
+  airflow-db: {internal: true}
+  data-db: {internal: true}
+  airflow-api: {internal: true}
+  dashboard: {internal: true}
+  airflow-ui: {}
+  etl-egress: {}
+  manager-egress: {}
+
+volumes:
+  airflow-db:
+  data-db:
+  airflow-logs:
+  private-data:

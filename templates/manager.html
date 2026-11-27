@@ -1,0 +1,294 @@
+{% extends "manager_base.html" %}
+{% from 'language_toggle.html' import switch_language %}
+{% macro csrf() %}<input type="hidden" name="csrf" value="{{ session.csrf }}">{% endmacro %}
+{% macro reveal(kind, name, label) %}
+<button type="button" hidden class="button secondary reveal-button" data-reveal data-kind="{{ kind }}"
+  data-name="{{ name }}" data-label="{{ label }}" aria-label="{{ t('Show password for {label}', label=label) }}">{{ t('Show password') }}</button>
+{% endmacro %}
+{% block body %}
+<a class="skip-link" href="#imports">{{ t('Skip to content') }}</a>
+<header class="topbar">
+  <div class="shell masthead">
+    <div>
+      <p class="eyebrow">{{ t('Private workspace') }}</p>
+      <h1>{{ t('Manager') }}</h1>
+    </div>
+    <div class="actions header-actions">
+      <a class="button" href="/dashboard/">{{ t('Open dashboard') }}</a>
+      {% if airflow_url %}<a class="button secondary" href="{{ airflow_url }}">{{ t('Open Airflow') }}</a>{% endif %}
+      <form method="post" action="{{ url_for('logout') }}">{{ csrf() }}<button class="button secondary">{{ t('Sign out') }}</button></form>
+      {{ switch_language(language, languages, t('Language'), 'manager') }}
+    </div>
+  </div>
+</header>
+<div class="shell workspace">
+  <nav class="section-nav" aria-label="{{ t('Manager sections') }}">
+    <ul>
+      <li><a href="#imports">{{ t('Imports') }}</a></li>
+      <li><a href="#sources">{{ t('1C connections') }}</a></li>
+      <li><a href="#accounts">{{ t('Airflow users') }}</a></li>
+      <li><a href="#database">{{ t('Databases') }}</a></li>
+      <li><a href="#security">{{ t('Master password') }}</a></li>
+    </ul>
+  </nav>
+  <main class="stack">
+    {% for category, message in get_flashed_messages(with_categories=true) %}
+    <p role="status" class="notice {{ category }}">{{ message }}</p>
+    {% endfor %}
+    {% for warning in warnings %}<p role="alert" class="notice error">{{ warning }}</p>{% endfor %}
+
+    <section class="panel stack" id="imports" tabindex="-1" aria-labelledby="imports-title">
+      <div>
+        <h2 id="imports-title">{{ t('Import data') }}</h2>
+        <p class="muted">{{ t('Download a template, edit it outside the repository, then upload and import it. Uploading replaces the previous file of that type.') }}</p>
+      </div>
+      <ul class="template-list" aria-label="{{ t('Download CSV templates') }}">
+        {% for name in files %}<li><a href="{{ url_for('template', name=name) }}">{{ name }}</a></li>{% endfor %}
+      </ul>
+      <form class="stack group" action="{{ url_for('change', action='upload') }}" method="post"
+        enctype="multipart/form-data">
+        {{ csrf() }}
+        <div class="fields">
+          <label class="field">{{ t('Input type') }}
+            <select name="name">{% for name in files %}<option>{{ name }}</option>{% endfor %}</select>
+          </label>
+          <label class="field">{{ t('CSV (up to 10 MB)') }}<input type="file" name="csv" accept=".csv,text/csv" required></label>
+        </div>
+        <div class="actions"><button class="button">{{ t('Validate and save') }}</button></div>
+      </form>
+      <form class="stack" action="{{ url_for('change', action='import') }}" method="post">
+        {{ csrf() }}
+        <label class="check"><input name="include_1c" value="yes" type="checkbox">{{ t('Fetch fresh data from 1C first') }}</label>
+        <div class="actions">
+          <button class="button">{{ t('Run import') }}</button>
+          <a class="button secondary" href="{{ url_for('index') }}#imports">{{ t('Refresh status') }}</a>
+        </div>
+      </form>
+      <div class="stack">
+        <h3 id="runs-title">{{ t('Recent imports') }}</h3>
+        {% if runs %}
+        <table aria-labelledby="runs-title" class="runs">
+          <colgroup>
+            <col class="run-name">
+            <col class="run-status">
+            <col>
+          </colgroup>
+          <thead>
+            <tr>
+              <th scope="col">{{ t('Run') }}</th>
+              <th scope="col">{{ t('Status') }}</th>
+              <th scope="col">{{ t('Finished') }}</th>
+            </tr>
+          </thead>
+          <tbody>{% for run in runs %}
+            <tr>
+              <td><code>{{ run.dag_run_id }}</code></td>
+              <td><span class="badge" data-state="{{ run.state }}">{{ t(run.state) }}</span></td>
+              <td>{{ run.end_date or '—' }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <p class="muted">{{ t('No import runs to show.') }}</p>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="panel stack" id="sources" aria-labelledby="sources-title">
+      <div>
+        <h2 id="sources-title">{{ t('1C connections') }} <span class="optional">{{ t('Optional') }}</span></h2>
+        <p class="muted">{{ t('Use an authorized HTTPS OData endpoint with a limited-access account. Saved passwords are hidden until you confirm the master password. Removing a connection keeps its previous exports.') }}</p>
+      </div>
+      {% for entity, title in [('students', 'Students'), ('employes', 'Employees')] %}
+      {% set source = profiles.get(entity, {}) %}
+      <form action="{{ url_for('change', action='source') }}" method="post">
+        {{ csrf() }}
+        <input type="hidden" name="entity" value="{{ entity }}">
+        <fieldset class="stack group">
+          <legend>{{ t(title) }}</legend>
+          <label class="field">{{ t('OData URL') }}
+            <input type="url" name="url" value="{{ source.get('url', '') }}"
+              placeholder="https://1c.example.invalid/odata/" autocapitalize="none" spellcheck="false" required>
+          </label>
+          <div class="fields">
+            <label class="field">{{ t('Username') }}<input name="login" value="{{ source.get('login', '') }}" autocapitalize="none"
+                spellcheck="false" required></label>
+            <label class="field">{{ t('Password') }}<input type="password" name="password" autocomplete="new-password" {% if not
+                source %}required{% endif %}></label>
+          </div>
+          <div class="actions">
+            <button class="button" name="operation" value="save">{{ t('Test and save') }}</button>
+            {% if source %}
+            {{ reveal('source', entity, t('1C {source} ({login})', source=t(title), login=source.login)) }}
+            <button class="button danger" name="operation" value="remove" formnovalidate>{{ t('Remove connection') }}</button>
+            {% endif %}
+          </div>
+        </fieldset>
+      </form>
+      {% endfor %}
+    </section>
+
+    <section class="panel stack" id="accounts" aria-labelledby="accounts-title">
+      <div>
+        <h2 id="accounts-title">{{ t('Airflow users') }}</h2>
+        <p class="muted">{{ t('Set the {operator} password before signing in to Airflow. To reveal a user password later, choose “Save an encrypted copy” when creating or resetting it. Existing Airflow hashes cannot be read. Enabled accounts are not necessarily signed in.', operator='operator') }}</p>
+      </div>
+      {% if users %}
+      <table class="detail-table" aria-labelledby="accounts-title">
+        <thead>
+          <tr>
+            <th scope="col">{{ t('Username') }}</th>
+            <th scope="col">{{ t('Roles') }}</th>
+            <th scope="col">{{ t('Account status') }}</th>
+            <th scope="col">{{ t('Last sign-in') }}</th>
+            <th scope="col">{{ t('Password') }}</th>
+          </tr>
+        </thead>
+        <tbody>{% for user in users %}
+          <tr>
+            <th scope="row">{{ user.username }}</th>
+            <td><span class="cell-label" aria-hidden="true">{{ t('Roles') }}</span>{% for role in user.roles or [] %}{{ t(role.name) }}{% if not loop.last %}, {% endif %}{% else %}—{% endfor %}</td>
+            <td><span class="cell-label" aria-hidden="true">{{ t('Account status') }}</span>{{ t('Enabled' if user.active is sameas true else 'Disabled' if user.active is sameas false else 'Unknown') }}</td>
+            <td><span class="cell-label" aria-hidden="true">{{ t('Last sign-in') }}</span>{{ user.last_login or '—' }}</td>
+            <td>
+              {% if user.username in saved_users %}
+              {{ reveal('airflow-user', user.username, t('Airflow user {name}', name=user.username)) }}
+              {% elif user.username == service_account %}
+              {{ reveal('airflow-service', service_account, t('Airflow service account {name}', name=service_account)) }}
+              {% else %}
+              <span class="cell-label" aria-hidden="true">{{ t('Password') }}</span><span class="muted">{{ t('Not saved') }}</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+      <form class="stack group" action="{{ url_for('change', action='create-user') }}" method="post">
+        {{ csrf() }}
+        <h3>{{ t('Create an account') }}</h3>
+        <div class="fields">
+          <label class="field">{{ t('New username') }}<input name="username" required autocapitalize="none"
+              spellcheck="false"></label>
+          <label class="field">{{ t('Role') }}<select name="role">
+              {% for role in ('Viewer', 'User', 'Op', 'Admin') %}<option value="{{ role }}">{{ t(role) }}</option>{% endfor %}
+            </select></label>
+          <label class="field">{{ t('Password') }}<input type="password" name="password" required
+              autocomplete="new-password"></label>
+        </div>
+        <label class="check"><input type="checkbox" name="save_password" value="yes">{{ t('Save an encrypted copy for later viewing') }}</label>
+        <div class="actions"><button class="button">{{ t('Create user') }}</button></div>
+      </form>
+      <form class="stack group" action="{{ url_for('change', action='reset-user') }}" method="post">
+        {{ csrf() }}
+        <h3>{{ t('Reset a password') }}</h3>
+        <div class="fields">
+          <label class="field">{{ t('Username') }}<input name="username" placeholder="operator" required autocapitalize="none"
+              spellcheck="false"></label>
+          <label class="field">{{ t('New password') }}<input type="password" name="password" required
+              autocomplete="new-password"></label>
+        </div>
+        <label class="check"><input type="checkbox" name="save_password" value="yes">{{ t('Save an encrypted copy for later viewing') }}</label>
+        <div class="actions"><button class="button">{{ t('Reset Airflow password') }}</button></div>
+      </form>
+      <form class="stack group" action="{{ url_for('change', action='delete-user') }}" method="post">
+        {{ csrf() }}
+        <label class="field">{{ t('Username to remove') }}<input name="username" required autocapitalize="none"
+            spellcheck="false"></label>
+        <div class="actions"><button class="button danger">{{ t('Remove user') }}</button></div>
+      </form>
+      <form class="stack group" action="{{ url_for('change', action='rotate-airflow-service') }}" method="post">
+        {{ csrf() }}
+        <p class="muted">{{ t('The Manager connects to Airflow as {account}. Rotating its password restarts Airflow and invalidates its current API tokens.', account=service_account) }}</p>
+        <div class="actions">
+          {% if not users %}{{ reveal('airflow-service', service_account, t('Airflow service account {name}', name=service_account)) }}{% endif %}
+          <button class="button secondary">{{ t('Rotate Manager service password') }}</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="panel stack" id="database" aria-labelledby="database-title">
+      <h2 id="database-title">{{ t('Databases') }}</h2>
+      {% if status.error %}
+      <p role="alert" class="notice error">{{ t('Credential change incomplete. Stop and restart with {command} to finish applying it.', command='./start.sh') }}</p>
+      {% elif status.revision != desired %}
+      <p class="notice">{{ t('Waiting for the startup process to apply the change.') }}</p>
+      {% else %}
+      <p class="notice success">{{ t('Service credentials applied.') }}</p>
+      {% endif %}
+      <table class="detail-table" aria-labelledby="database-title">
+        <thead>
+          <tr>
+            <th scope="col">{{ t('Database login') }}</th>
+            <th scope="col">{{ t('Host / database') }}</th>
+            <th scope="col">{{ t('Password') }}</th>
+          </tr>
+        </thead>
+        <tbody>{% for role, info in roles.items() %}
+          <tr>
+            <th scope="row"><code>{{ info[1] }}</code></th>
+            <td><span class="cell-label" aria-hidden="true">{{ t('Host / database') }}</span>{{ info[0] }}</td>
+            <td>{{ reveal('database', role, t('database login {name}', name=info[1])) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p class="muted">{{ t('Rotating a password briefly stops Airflow and the dashboard. Leave the password blank to generate a new one.') }}</p>
+      <form class="stack" action="{{ url_for('change', action='rotate-db') }}" method="post">
+        {{ csrf() }}
+        <div class="fields">
+          <label class="field">{{ t('Database role') }}<select name="role">{% for role, info in roles.items() %}<option
+                value="{{ role }}">{{ info[1] }}</option>{% endfor %}</select></label>
+          <label class="field">{{ t('New password (optional)') }}<input type="password" name="password" pattern="[A-Za-z0-9_\-]+"
+              autocomplete="new-password"></label>
+        </div>
+        <div class="actions"><button class="button">{{ t('Rotate database password') }}</button></div>
+      </form>
+    </section>
+
+    <section class="panel stack" id="security" aria-labelledby="security-title">
+      <div>
+        <h2 id="security-title">{{ t('Master password') }}</h2>
+        <p class="muted">{{ t('Changing it signs out all manager and dashboard sessions. Use the new password the next time you start the project.') }}</p>
+      </div>
+      <form class="stack" action="{{ url_for('change', action='master') }}" method="post">
+        {{ csrf() }}
+        <div class="fields">
+          <label class="field">{{ t('Current password') }}<input type="password" name="current" required
+              autocomplete="current-password"></label>
+          <label class="field">{{ t('New password') }}<input type="password" name="new" required
+              autocomplete="new-password"></label>
+          <label class="field">{{ t('Confirm new password') }}<input type="password" name="confirm" required
+              autocomplete="new-password"></label>
+        </div>
+        <div class="actions"><button class="button">{{ t('Change master password') }}</button></div>
+      </form>
+    </section>
+  </main>
+</div>
+<noscript>
+  <p class="shell muted">{{ t('Enable JavaScript to reveal saved service passwords.') }}</p>
+</noscript>
+<dialog class="credential-dialog panel" id="credential-dialog" aria-labelledby="credential-title" data-network-error="{{ t('Could not show the password. Reload this page and try again.') }}">
+  <div class="stack">
+    <h2 id="credential-title">{{ t('Show password') }}</h2>
+    <p class="muted" id="credential-label"></p>
+    <form class="stack" id="credential-form" action="{{ url_for('reveal_credential') }}" method="post">
+      {{ csrf() }}
+      <label class="field">{{ t('Confirm master password') }}
+        <input id="reveal-master" type="password" name="master" autocomplete="off" required>
+      </label>
+      <button type="submit" class="button">{{ t('Show password') }}</button>
+    </form>
+    <p class="notice error" id="credential-error" role="alert" hidden></p>
+    <div class="stack" id="credential-result" hidden>
+      <p><strong>{{ t('Saved password') }}</strong></p>
+      <code class="credential-value" id="credential-value" tabindex="0"></code>
+      <p class="muted">{{ t('This password is visible for 30 seconds or until you close this window.') }}</p>
+    </div>
+    <div class="actions"><button type="button" class="button secondary" id="credential-close">{{ t('Close') }}</button></div>
+  </div>
+</dialog>
+<script src="{{ url_for('manager_credential_script') }}" defer></script>
+{% endblock %}

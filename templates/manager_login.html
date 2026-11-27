@@ -1,0 +1,20 @@
+{% extends "manager_base.html" %}
+{% from 'language_toggle.html' import switch_language %}
+{% block title %}{{ t('UniAnalytics sign in') }}{% endblock %}
+{% block body_class %}login-page{% endblock %}
+{% block body %}
+<main class="login-card panel" aria-labelledby="page-title">
+  <div class="login-language">{{ switch_language(language, languages, t('Language'), 'login') }}</div>
+  <p class="eyebrow">{{ t('Private workspace') }}</p>
+  <h1 id="page-title">UniAnalytics</h1>
+  <p class="muted">{{ t('Enter the master password to open the manager and dashboard.') }}</p>
+  {% if error %}<p role="alert" class="notice error">{{ error }}</p>{% endif %}
+  <form class="stack" method="post">
+    <input type="hidden" name="csrf" value="{{ session.csrf }}">
+    <label class="field" for="master">{{ t('Master password') }}
+      <input id="master" type="password" name="master" required autocomplete="current-password">
+    </label>
+    <button class="button" type="submit">{{ t('Sign in') }}</button>
+  </form>
+</main>
+{% endblock %}

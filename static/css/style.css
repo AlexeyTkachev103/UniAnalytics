@@ -1,0 +1,21 @@
+.stats-grid, .charts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: .85rem;
+}
+
+.charts-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr)); }
+.stats-card, .chart {
+  min-inline-size: 0;
+  padding: clamp(.7rem, 2vw, 1rem);
+  background: var(--inset);
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+}
+.stats-card h3, .chart h3 { margin-block-end: .6rem; }
+.stats-card ul { list-style: none; padding: 0; }
+.stats-card li { overflow-wrap: anywhere; }
+.stats-card li + li { margin-block-start: .35rem; }
+.chart h3 { overflow-wrap: anywhere; }
+.plot { inline-size: 100%; block-size: clamp(16rem, 34vw, 21rem); }
+.chart-empty { block-size: auto; min-block-size: 2.75rem; }
